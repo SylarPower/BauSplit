@@ -514,6 +514,42 @@ export function GroupView({
     displayRate,
   ]);
 
+  const personalInsightsExpenses = useMemo<Expense[]>(() => {
+    if (!isPersonal || personalShares.length === 0) return expenses;
+    const shareExpenses: Expense[] = personalShares.map((item) => ({
+      id: item.id,
+      groupId: group.id,
+      description: `${item.description} (${item.sourceGroupName})`,
+      category: item.category,
+      categoryLabel: item.categoryLabel,
+      expenseDate: item.expenseDate,
+      amount: item.myAmount,
+      currency: item.currency,
+      exchangeRate: item.myAmount > 0 ? item.myBaseAmount / item.myAmount : 1,
+      rateDate: item.expenseDate,
+      rateIsManual: false,
+      baseAmount: item.myBaseAmount,
+      paidBy: currentUserId,
+      splitMode: 'exact',
+      splits: [
+        {
+          userId: currentUserId,
+          amount: item.myAmount,
+          baseAmount: item.myBaseAmount,
+          percentage: 100,
+        },
+      ],
+      note: item.note,
+      recurringId: null,
+      recurringOccurrenceDate: null,
+      createdBy: actorId,
+      updatedBy: actorId,
+      createdAt: item.expenseDate,
+      updatedAt: item.expenseDate,
+    }));
+    return [...expenses, ...shareExpenses];
+  }, [isPersonal, expenses, personalShares, group.id, currentUserId, actorId]);
+
   const tabItems: { id: GroupTab; label: string; icon: typeof Receipt; count?: number }[] = [
     { id: 'expenses', label: 'Spese', icon: Receipt },
     ...(!isPersonal ? [{ id: 'balances' as GroupTab, label: 'Saldi', icon: Scale }] : []),
@@ -927,7 +963,7 @@ export function GroupView({
         {tab === 'insights' && (
           <InsightsTab
             baseCurrency={group.baseCurrency}
-            expenses={expenses}
+            expenses={personalInsightsExpenses}
             settlements={settlements}
             members={members}
             categories={categories}
