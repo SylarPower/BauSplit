@@ -16,6 +16,11 @@ import { GroupsHomeView } from './GroupsHomeView';
 import { GroupView } from './GroupView';
 import { AppLogo, Avatar } from './Icon';
 import { ProfileModal } from './ProfileModal';
+import {
+  isPersonalGroup,
+  markPersonalGroupId,
+  PERSONAL_GROUP_MARKER,
+} from '../lib/personalGroup';
 
 interface InviteState {
   token: string;
@@ -311,6 +316,23 @@ export function Workspace({
         onClose={() => setProfileOpen(false)}
         profile={displayProfile}
         isGuest={isGuest}
+        hasPersonalGroup={groups.some((g) => isPersonalGroup(g.group, g.members))}
+        onOpenPersonalGroup={() => {
+          const personal = groups.find((g) => isPersonalGroup(g.group, g.members));
+          if (personal) setGroupId(personal.group.id);
+        }}
+        onCreatePersonalGroup={async () => {
+          const created = await repo.createGroup({
+            name: 'Personale',
+            description: `${PERSONAL_GROUP_MARKER} Spese personali e import Fideuram`,
+            baseCurrency: 'EUR',
+            participants: [],
+          });
+          markPersonalGroupId(created.id);
+          await loadHome();
+          setGroupId(created.id);
+          showToast('Gruppo personale creato');
+        }}
         onUpdateName={async (name) => {
           setProfile(await repo.updateProfileName(uid, name));
           await loadHome();

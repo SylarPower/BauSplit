@@ -1,4 +1,4 @@
-import { LogOut } from 'lucide-react';
+import { LogOut, User } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase, translateErrorIT } from '../lib/supabase';
 import type { UserProfile } from '../types';
@@ -11,6 +11,9 @@ interface ProfileModalProps {
   onClose: () => void;
   profile: UserProfile;
   isGuest: boolean;
+  hasPersonalGroup?: boolean;
+  onCreatePersonalGroup?: () => Promise<void>;
+  onOpenPersonalGroup?: () => void;
   onUpdateName: (newName: string) => Promise<void>;
   onSignOut: () => void;
   onOpenAccount: () => void;
@@ -22,11 +25,15 @@ export function ProfileModal({
   onClose,
   profile,
   isGuest,
+  hasPersonalGroup = false,
+  onCreatePersonalGroup,
+  onOpenPersonalGroup,
   onUpdateName,
   onSignOut,
   onOpenAccount,
   onToast,
 }: ProfileModalProps) {
+  const [creatingPersonal, setCreatingPersonal] = useState(false);
   const [name, setName] = useState(profile.displayName);
   const [savingName, setSavingName] = useState(false);
 
@@ -123,6 +130,53 @@ export function ProfileModal({
         </div>
 
         <AppearanceSettings />
+
+        {(onCreatePersonalGroup || onOpenPersonalGroup) && (
+          <div className="card-subtle" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 650, fontSize: 14 }}>
+              <User size={16} />
+              <span>Gruppo personale</span>
+            </div>
+            <p className="text-secondary" style={{ fontSize: 13, margin: 0 }}>
+              {hasPersonalGroup
+                ? 'Il tuo gruppo con te stesso raccoglie le spese importate da Fideuram e, in sola lettura, le tue quote dagli altri gruppi.'
+                : 'Crea un gruppo con te stesso per importare l’Excel di Fideuram e vedere automaticamente le tue quote dagli altri gruppi.'}
+            </p>
+            <div>
+              {hasPersonalGroup && onOpenPersonalGroup ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    onClose();
+                    onOpenPersonalGroup();
+                  }}
+                >
+                  Apri gruppo personale
+                </button>
+              ) : onCreatePersonalGroup ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={creatingPersonal}
+                  onClick={async () => {
+                    setCreatingPersonal(true);
+                    try {
+                      await onCreatePersonalGroup();
+                      onClose();
+                    } catch (err) {
+                      onToast(translateErrorIT(err), true);
+                    } finally {
+                      setCreatingPersonal(false);
+                    }
+                  }}
+                >
+                  {creatingPersonal ? 'Creazione…' : 'Crea gruppo personale'}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        )}
 
         {isGuest && <p className="field-hint">Questo browser ricorda i tuoi gruppi. Collegali a un account prima di cambiare dispositivo o cancellare i dati del sito.</p>}
         <form className="form-stack" onSubmit={handleSaveName}>

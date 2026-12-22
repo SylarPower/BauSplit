@@ -804,36 +804,47 @@ language sql stable security invoker set search_path = '' as $$
       ('spesa', 'Spesa', 'shopping-basket', '#0F766E', 1),
       ('ristoranti', 'Ristoranti e bar', 'utensils', '#C2410C', 2),
       ('casa', 'Casa', 'home', '#1D4ED8', 3),
-      ('trasporti', 'Trasporti', 'car', '#4338CA', 5),
-      ('viaggi', 'Viaggi', 'plane', '#0369A1', 6),
-      ('svago', 'Svago', 'sparkles', '#7E22CE', 7),
-      ('shopping', 'Shopping', 'shopping-bag', '#BE185D', 8),
-      ('salute', 'Salute', 'heart-pulse', '#047857', 9),
-      ('abbonamenti', 'Abbonamenti', 'repeat', '#475569', 10),
-      ('regali', 'Regali', 'gift', '#B91C1C', 11),
-      ('altro', 'Altro', 'tag', '#78716C', 13)
+      ('trasporti', 'Auto e trasporti', 'car', '#4338CA', 4),
+      ('viaggi', 'Viaggi', 'plane', '#0369A1', 5),
+      ('svago', 'Svago', 'sparkles', '#7E22CE', 6),
+      ('shopping', 'Shopping', 'shopping-bag', '#BE185D', 7),
+      ('salute', 'Salute', 'heart-pulse', '#047857', 8),
+      ('regali', 'Regali', 'gift', '#B91C1C', 9),
+      ('animali', 'Animali', 'paw-print', '#92400E', 10),
+      ('altro', 'Altro', 'tag', '#78716C', 11),
+      ('da_categorizzare', 'Da categorizzare', 'tag', '#64748B', 12),
+      ('stipendi', 'Stipendi', 'briefcase', '#15803D', 13),
+      ('rendite', 'Interessi, dividendi e affitti ricevuti', 'sparkles', '#0E7490', 14),
+      ('trasferimenti', 'Trasferimenti', 'repeat', '#475569', 15)
     ) p(key,name,icon,color,pos) cross join lateral (select g.category_presets->p.key as v) o
     union all
-    select 'custom:' || c.id, c.name, c.icon, c.color, c.hidden, 12
+    select 'custom:' || c.id, c.name, c.icon, c.color, c.hidden, 16
     from public.group_categories c where c.group_id = p_group_id
-  ), old_bills as (
-    select category_presets->'bollette' as prefs, exists (select from catalog where not hidden) as has_other_visible
-    from g
-  ), full_catalog as (
-    select * from catalog
-    union all
-    -- Non è una predefinita: mantieni la chiave nei gruppi che la usano già.
-    -- Senza preferenze è solo storica, a meno che fosse l'unica categoria visibile.
-    -- Se il gruppo l'aveva personalizzata, ne conserva invece anche la visibilità.
-    select 'bollette', coalesce(prefs->>'name','Bollette e utenze'), coalesce(prefs->>'icon','zap'),
-      coalesce(prefs->>'color','#B45309'), coalesce((prefs->>'hidden')::boolean, prefs is null and has_other_visible), 4
-    from old_bills
-    where prefs is not null or not has_other_visible
-      or exists (select from public.expenses where group_id = p_group_id and category = 'bollette')
-      or exists (select from public.recurring_expenses where group_id = p_group_id and category = 'bollette')
-  ) select c.key, c.name, c.icon, c.color, c.hidden from full_catalog c cross join g
+  ) select c.key, c.name, c.icon, c.color, c.hidden from catalog c cross join g
     order by array_position(g.category_order, c.key) nulls last, c.pos, lower(c.name), c.key;
 $$;
+
+-- Migrazione idempotente: riclassifica definitivamente 'bollette' e 'abbonamenti' in 'casa'.
+do $$
+begin
+  if exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'expenses') then
+    update public.expenses
+      set category = 'casa', category_label = 'Casa'
+      where category in ('bollette', 'abbonamenti');
+  end if;
+  if exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'recurring_expenses') then
+    update public.recurring_expenses
+      set category = 'casa', category_label = 'Casa'
+      where category in ('bollette', 'abbonamenti');
+  end if;
+  if exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'expense_groups') then
+    update public.expense_groups
+      set category_presets = (category_presets - 'bollette' - 'abbonamenti'),
+          category_order = array_remove(array_remove(category_order, 'bollette'), 'abbonamenti')
+      where category_presets ?| array['bollette', 'abbonamenti']
+         or category_order && array['bollette', 'abbonamenti'];
+  end if;
+end $$;
 
 -- La revoca deve valere anche per una scheda che stava aspettando il lock:
 -- ricontrolla l'accesso DOPO averlo acquisito. Chiamata solo dalle RPC.

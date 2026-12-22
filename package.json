@@ -12,9 +12,11 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.4",
+    "fflate": "^0.8.4",
     "lucide-react": "^0.487.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "read-excel-file": "^9.3.32"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.16",

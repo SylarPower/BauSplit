@@ -1,9 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-76 -57 1720 1720">
-  <g fill="#304f3d">
-    <ellipse cx="392" cy="710" rx="112" ry="165" transform="rotate(-24 392 710)"/>
-    <ellipse cx="637" cy="502" rx="115" ry="171" transform="rotate(-9 637 502)"/>
-    <ellipse cx="943" cy="502" rx="115" ry="171" transform="rotate(9 943 502)"/>
-    <ellipse cx="1176" cy="710" rx="112" ry="165" transform="rotate(24 1176 710)"/>
-    <path fill-rule="evenodd" d="M784 710c126 0 193 162 267 242 57 60 89 119 89 186 0 80-57 136-159 136-89 0-145-49-197-49s-108 49-197 49c-102 0-159-56-159-136 0-67 32-126 89-186 74-80 141-242 267-242ZM656 926h256v62H656zm0 119h256v63H656z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="280 310 660 660" role="img" aria-labelledby="title desc">
+  <title id="title">bauBilancio</title>
+  <desc id="desc">Un cane salvadanaio verde con una moneta dorata.</desc>
+  <g fill="#345B43">
+    <path d="M340 517C352 504 375 512 393 494C418 453 453 426 500 428C552 427 574 450 594 493L610 507C689 481 766 510 818 577C838 553 828 522 827 508C823 484 843 474 859 491C892 525 895 585 875 620C867 634 855 641 847 647C854 701 839 747 803 780L812 801C821 821 807 833 791 833H756C735 833 731 814 721 798H587C576 815 575 833 552 833H514C489 833 483 815 494 795L502 781C463 746 450 702 462 655C468 634 457 615 437 615H420C373 614 342 587 335 553C332 538 332 525 340 517Z"/>
+    <path d="M518 480C503 521 493 562 497 588C501 617 522 636 552 636C590 636 613 616 613 589C611 558 591 505 576 476" stroke="#F8F8F2" stroke-width="13" stroke-linecap="round"/>
   </g>
+  <circle cx="443" cy="505" r="13" fill="#F8F8F2"/>
+  <rect x="633" y="519" width="87" height="15" rx="7.5" fill="#F8F8F2"/>
+  <circle cx="674" cy="439" r="44" fill="#DFA938"/>
 </svg>
