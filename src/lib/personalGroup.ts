@@ -107,3 +107,58 @@ export async function loadPersonalSharesFromOtherGroups(
   results.sort((a, b) => b.expenseDate.localeCompare(a.expenseDate));
   return results;
 }
+
+export interface PersonalSummary {
+  totalSpent: number;
+  totalIncome: number;
+  net: number;
+  spentCount: number;
+  incomeCount: number;
+  transferCount: number;
+  totalCount: number;
+}
+
+export function isIncomeEntry(exp: Pick<Expense, 'category' | 'note'>): boolean {
+  return (
+    exp.category === 'stipendi' ||
+    exp.category === 'rendite' ||
+    (exp.note ?? '').includes('[Entrata]')
+  );
+}
+
+/**
+ * Calcola il bilancio personale distinguendo Uscite, Entrate e Trasferimenti (esclusi dai totali).
+ */
+export function computePersonalSummary(
+  entries: Pick<Expense, 'category' | 'note' | 'baseAmount'>[]
+): PersonalSummary {
+  let totalSpent = 0;
+  let totalIncome = 0;
+  let spentCount = 0;
+  let incomeCount = 0;
+  let transferCount = 0;
+
+  for (const exp of entries) {
+    if (exp.category === 'trasferimenti') {
+      transferCount++;
+      continue;
+    }
+    if (isIncomeEntry(exp)) {
+      totalIncome += exp.baseAmount;
+      incomeCount++;
+    } else {
+      totalSpent += exp.baseAmount;
+      spentCount++;
+    }
+  }
+
+  return {
+    totalSpent: Math.round(totalSpent * 100) / 100,
+    totalIncome: Math.round(totalIncome * 100) / 100,
+    net: Math.round((totalIncome - totalSpent) * 100) / 100,
+    spentCount,
+    incomeCount,
+    transferCount,
+    totalCount: spentCount + incomeCount + transferCount,
+  };
+}

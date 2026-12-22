@@ -13,6 +13,7 @@ import type { DeviceGroup } from '../lib/deviceGroups';
 import { AcceptInviteForm } from './AcceptInviteForm';
 import { extractInviteToken, translateErrorIT } from '../lib/supabase';
 import type { CreateGroupInput, GroupOverview, QuickEventInput, InviteChoice, InvitePreview } from '../types';
+import { isPersonalGroup } from '../lib/personalGroup';
 import { Avatar } from './Icon';
 import { Modal } from './Modal';
 import { QuickEventForm } from './QuickEventForm';
@@ -354,23 +355,36 @@ export function GroupsHomeView({
                             <span>{members.map((m) => m.displayName).join(', ')}</span>
                             <span>·</span>
                             <span>
-                              {expenseCount} {expenseCount === 1 ? 'spesa' : 'spese'}
+                              {isPersonalGroup(group, members)
+                                ? 'Fideuram + quote condivise'
+                                : `${expenseCount} ${expenseCount === 1 ? 'spesa' : 'spese'}`}
                             </span>
                           </div>
                         </div>
 
                         <div className="group-card-right">
                           <div>
-                            <div
-                              className={`balance-pill-text tabular ${
-                                isPos ? 'text-positive' : isNeg ? 'text-negative' : 'text-secondary'
-                              }`}
-                            >
-                              {isPos || isNeg
-                                ? formatMoney(myNetBalance, group.baseCurrency, { signed: true })
-                                : 'In pari'}
-                            </div>
-                            <div className="balance-pill-sub tabular">{counterpartHint}</div>
+                            {isPersonalGroup(group, members) ? (
+                              <>
+                                <div className="balance-pill-text text-secondary">
+                                  Bilancio personale
+                                </div>
+                                <div className="balance-pill-sub">Spese e quote</div>
+                              </>
+                            ) : (
+                              <>
+                                <div
+                                  className={`balance-pill-text tabular ${
+                                    isPos ? 'text-positive' : isNeg ? 'text-negative' : 'text-secondary'
+                                  }`}
+                                >
+                                  {isPos || isNeg
+                                    ? formatMoney(myNetBalance, group.baseCurrency, { signed: true })
+                                    : 'In pari'}
+                                </div>
+                                <div className="balance-pill-sub tabular">{counterpartHint}</div>
+                              </>
+                            )}
                           </div>
                           <ChevronRight size={18} className="text-muted" />
                         </div>

@@ -57,6 +57,7 @@ import { DEFAULT_EXPENSE_FILTERS, ExpensesTab } from './ExpensesTab';
 import { FideuramImportModal } from './FideuramImportModal';
 import { GroupSettingsModal } from './GroupSettingsModal';
 import {
+  computePersonalSummary,
   isPersonalGroup,
   loadPersonalSharesFromOtherGroups,
   type PersonalShareItem,
@@ -256,6 +257,11 @@ export function GroupView({
   const balances = useMemo(
     () => computeMemberBalances(members, personalInsightsExpenses, settlements, group.baseCurrency),
     [members, personalInsightsExpenses, settlements, group.baseCurrency]
+  );
+
+  const personalSummary = useMemo(
+    () => computePersonalSummary(personalInsightsExpenses),
+    [personalInsightsExpenses]
   );
 
   const transfers = useMemo(
@@ -778,9 +784,38 @@ export function GroupView({
           </div>
         )}
 
-        {/* Riepilogo saldo rapido */}
+        {/* Riepilogo saldo rapido (o bilancio personale) */}
         {tab === 'expenses' && (
-          <section aria-label="Riepilogo del tuo saldo">
+          <section aria-label={isPersonal ? 'Riepilogo del tuo bilancio personale' : 'Riepilogo del tuo saldo'}>
+            {isPersonal ? (
+              <button
+                type="button"
+                className="card group-summary-bar group-summary-bar-link"
+                onClick={() => setTab('insights')}
+                title="Vai a Insights"
+              >
+                <div className="summary-balance-main">
+                  <div className="summary-balance-label">
+                    Totale speso personale
+                  </div>
+                  <div className="summary-balance-value tabular">
+                    {formatMoney(personalSummary.totalSpent, group.baseCurrency)}
+                  </div>
+                  <div className="summary-balance-sub tabular">
+                    {personalSummary.totalCount}{' '}
+                    {personalSummary.totalCount === 1 ? 'voce' : 'voci'}
+                    {personalShares.length > 0
+                      ? ` (${expenses.length} personali + ${personalShares.length} da altri gruppi)`
+                      : ''}
+                    {personalSummary.totalIncome > 0
+                      ? ` · Entrate ${formatMoney(personalSummary.totalIncome, group.baseCurrency)} · Netto ${formatMoney(personalSummary.net, group.baseCurrency, { signed: true })}`
+                      : ''}
+                  </div>
+                </div>
+
+                <ChevronRight size={18} className="text-muted summary-balance-chevron" aria-hidden="true" />
+              </button>
+            ) : (
             <button
               type="button"
               className="card group-summary-bar group-summary-bar-link"
@@ -810,6 +845,7 @@ export function GroupView({
 
               <ChevronRight size={18} className="text-muted summary-balance-chevron" aria-hidden="true" />
             </button>
+            )}
           </section>
         )}
 
