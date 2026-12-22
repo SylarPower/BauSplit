@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   BarChart3,
   ChevronRight,
+  FileSpreadsheet,
   History,
   Info,
   Eye,
@@ -53,7 +54,13 @@ import { CopyEventSummary } from './CopyEventSummary';
 import { QuickEventForm } from './QuickEventForm';
 import { ExpenseFormModal } from './ExpenseFormModal';
 import { DEFAULT_EXPENSE_FILTERS, ExpensesTab } from './ExpensesTab';
+import { FideuramImportModal } from './FideuramImportModal';
 import { GroupSettingsModal } from './GroupSettingsModal';
+import {
+  isPersonalGroup,
+  loadPersonalSharesFromOtherGroups,
+  type PersonalShareItem,
+} from '../lib/personalGroup';
 import { HistoryTab } from './HistoryTab';
 import { Avatar } from './Icon';
 import { InsightsTab } from './InsightsTab';
@@ -100,7 +107,30 @@ export function GroupView({
     [allGroups, actorId]
   );
   const isEvent = !!group.quickCreatorSeat;
+  const isPersonal = useMemo(() => isPersonalGroup(group, members), [group, members]);
   const [addingPeople, setAddingPeople] = useState(false);
+  const [fideuramOpen, setFideuramOpen] = useState(false);
+  const [personalShares, setPersonalShares] = useState<PersonalShareItem[]>([]);
+  const [sharesLoading, setSharesLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isPersonal) {
+      setPersonalShares([]);
+      return;
+    }
+    let cancelled = false;
+    setSharesLoading(true);
+    loadPersonalSharesFromOtherGroups(repo, allGroups, group.id, actorId)
+      .then((items) => {
+        if (!cancelled) setPersonalShares(items);
+      })
+      .finally(() => {
+        if (!cancelled) setSharesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isPersonal, repo, allGroups, group.id, actorId]);
 
   const [tab, setTab] = useState<GroupTab>('expenses');
   const [filters, setFilters] = useState<ExpenseFilters>({ ...DEFAULT_EXPENSE_FILTERS });
@@ -486,7 +516,7 @@ export function GroupView({
 
   const tabItems: { id: GroupTab; label: string; icon: typeof Receipt; count?: number }[] = [
     { id: 'expenses', label: 'Spese', icon: Receipt },
-    { id: 'balances', label: 'Saldi', icon: Scale },
+    ...(!isPersonal ? [{ id: 'balances' as GroupTab, label: 'Saldi', icon: Scale }] : []),
     { id: 'insights', label: 'Insights', icon: BarChart3 },
     {
       id: 'recurring',
@@ -509,7 +539,17 @@ export function GroupView({
             </button>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              {canEdit && (
+              {isPersonal && canEdit && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setFideuramOpen(true)}
+                >
+                  <FileSpreadsheet size={14} />
+                  Importa Fideuram
+                </button>
+              )}
+              {!isPersonal && canEdit && (
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
@@ -790,7 +830,76 @@ export function GroupView({
           />
         )}
 
-        {tab === 'balances' && (
+        {tab === 'expenses' && isPersonal && (
+          <section className="card" style={{ marginTop: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 650 }}>
+                  Le tue quote dagli altri gruppi
+                </h3>
+                <p className="text-secondary" style={{ margin: '2px 0 0', fontSize: 12.5 }}>
+                  Vista automatica in sola lettura: solo gli importi che ti riguardano.
+                </p>
+              </div>
+              {personalShares.length > 0 && (
+                <span className="badge" style={{ fontSize: 12 }}>
+                  {personalShares.length}
+                </span>
+              )}
+            </div>
+
+            {sharesLoading ? (
+              <p className="text-secondary" style={{ fontSize: 13, margin: 0 }}>
+                Caricamento quote dagli altri gruppi…
+              </p>
+            ) : personalShares.length === 0 ? (
+              <p className="text-secondary" style={{ fontSize: 13, margin: 0 }}>
+                Nessuna quota trovata negli altri gruppi condivisi.
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {personalShares.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="card-subtle"
+                    onClick={() => onNavigateGroup(item.sourceGroupId)}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 12,
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 550, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {item.description}
+                      </div>
+                      <div className="text-secondary" style={{ fontSize: 12 }}>
+                        {item.expenseDate} · {item.sourceGroupName} · {item.categoryLabel}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <div style={{ fontWeight: 650, fontSize: 14 }}>
+                        {formatMoney(item.myAmount, item.currency)}
+                      </div>
+                      {item.totalAmount !== item.myAmount && (
+                        <div className="text-secondary" style={{ fontSize: 11.5 }}>
+                          su {formatMoney(item.totalAmount, item.currency)}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {tab === 'balances' && !isPersonal && (
           <BalancesTab
             isEvent={isEvent}
             canEdit={canEdit}
@@ -919,6 +1028,31 @@ export function GroupView({
           repo={repo}
           revision={activityLogs.find((log) => log.entityType === 'invite' || log.entityType === 'member')?.id}
           onClose={() => setInviteOpen(false)}
+          onToast={onToast}
+        />
+      )}
+
+      {isPersonal && canEdit && (
+        <FideuramImportModal
+          open={fideuramOpen}
+          onClose={() => setFideuramOpen(false)}
+          groupId={group.id}
+          existingExpenses={expenses}
+          currentUserId={currentUserId}
+          baseCurrency={group.baseCurrency}
+          onImportExpense={async (input) => {
+            await repo.saveExpense({
+              input,
+              baseCurrency: group.baseCurrency,
+              nameOf,
+            });
+          }}
+          onDone={async (importedCount, skippedDuplicates) => {
+            await onRefreshGroup();
+            onToast(
+              `Importati ${importedCount} movimenti${skippedDuplicates > 0 ? ` (${skippedDuplicates} duplicati saltati)` : ''}`
+            );
+          }}
           onToast={onToast}
         />
       )}
