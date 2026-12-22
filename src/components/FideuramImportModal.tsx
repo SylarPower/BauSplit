@@ -6,6 +6,11 @@ import {
   readFideuramExcelFile,
   type FideuramRow,
 } from '../lib/fideuramImport';
+import {
+  matchFideuramRowWithShares,
+  type PersonalShareItem,
+  type SharedMatchResult,
+} from '../lib/personalGroup';
 import type { Expense, ExpenseInput } from '../types';
 import { Modal } from './Modal';
 
@@ -14,6 +19,7 @@ interface FideuramImportModalProps {
   onClose: () => void;
   groupId: string;
   existingExpenses: Expense[];
+  personalShares?: PersonalShareItem[];
   currentUserId: string;
   baseCurrency: string;
   onImportExpense: (input: ExpenseInput) => Promise<void>;
@@ -26,6 +32,7 @@ export function FideuramImportModal({
   onClose,
   groupId,
   existingExpenses,
+  personalShares = [],
   currentUserId,
   baseCurrency,
   onImportExpense,
@@ -38,16 +45,22 @@ export function FideuramImportModal({
   const [importing, setImporting] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [error, setError] = useState<string | null>(null);
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [matchesByKey, setMatchesByKey] = useState<Map<string, SharedMatchResult>>(new Map());
 
-  const validNewRows = (rows ?? []).filter((r) => !r.error && !r.isDuplicate);
+  const candidateRows = (rows ?? []).filter((r) => !r.error && !r.isDuplicate);
+  const validNewRows = candidateRows.filter((r) => selectedKeys.has(r.importKey));
   const duplicateRows = (rows ?? []).filter((r) => !r.error && r.isDuplicate);
   const errorRows = (rows ?? []).filter((r) => !!r.error);
+  const exactMatchedCount = candidateRows.filter((r) => matchesByKey.get(r.importKey)?.kind === 'exact').length;
 
   const reset = () => {
     setRows(null);
     setFileName('');
     setError(null);
     setProgress({ done: 0, total: 0 });
+    setSelectedKeys(new Set());
+    setMatchesByKey(new Map());
   };
 
   const handleClose = () => {
@@ -65,6 +78,19 @@ export function FideuramImportModal({
     setFileName(file.name);
     try {
       const parsed = await readFideuramExcelFile(file, existingExpenses);
+      const nextMatches = new Map<string, SharedMatchResult>();
+      const nextSelected = new Set<string>();
+      for (const r of parsed) {
+        if (r.error || r.isDuplicate) continue;
+        const m = matchFideuramRowWithShares(r.date, r.amount, personalShares, 3);
+        if (m) nextMatches.set(r.importKey, m);
+        // Se c'è un match esatto (±3 giorni) lo saltiamo di default per evitare doppioni.
+        if (m?.kind !== 'exact') {
+          nextSelected.add(r.importKey);
+        }
+      }
+      setMatchesByKey(nextMatches);
+      setSelectedKeys(nextSelected);
       setRows(parsed);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Errore nella lettura del file Excel.');
@@ -216,6 +242,11 @@ export function FideuramImportModal({
               <span className="text-secondary">
                 <strong>{duplicateRows.length}</strong> duplicati saltati
               </span>
+              {exactMatchedCount > 0 && (
+                <span style={{ color: '#b45309' }}>
+                  <strong>{exactMatchedCount}</strong> già in gruppi condivisi
+                </span>
+              )}
               {errorRows.length > 0 && (
                 <span className="text-secondary">
                   <strong>{errorRows.length}</strong> esclusi (non contabilizzati o non validi)
@@ -223,58 +254,86 @@ export function FideuramImportModal({
               )}
             </div>
 
-            {validNewRows.length > 0 && (
+            {candidateRows.length > 0 && (
               <div
                 style={{
-                  maxHeight: 260,
+                  maxHeight: 280,
                   overflowY: 'auto',
                   border: '1px solid var(--border)',
                   borderRadius: 10,
                 }}
               >
-                {validNewRows.slice(0, 50).map((row) => (
-                  <div
-                    key={row.importKey}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 10,
-                      padding: '8px 12px',
-                      borderBottom: '1px solid var(--border)',
-                      fontSize: 13,
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontWeight: 500,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {row.operation}
-                      </div>
-                      <div className="text-secondary" style={{ fontSize: 11.5 }}>
-                        {row.date} · {row.mappedCategoryLabel}
-                      </div>
-                    </div>
-                    <div
+                {candidateRows.slice(0, 80).map((row) => {
+                  const match = matchesByKey.get(row.importKey);
+                  const checked = selectedKeys.has(row.importKey);
+                  return (
+                    <label
+                      key={row.importKey}
                       style={{
-                        fontWeight: 600,
-                        whiteSpace: 'nowrap',
-                        color: row.amount > 0 ? '#15803d' : undefined,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '8px 12px',
+                        borderBottom: '1px solid var(--border)',
+                        fontSize: 13,
+                        cursor: 'pointer',
+                        opacity: checked ? 1 : 0.65,
                       }}
                     >
-                      {row.amount > 0 ? '+' : ''}
-                      {formatMoney(row.amount, row.currency || baseCurrency)}
-                    </div>
-                  </div>
-                ))}
-                {validNewRows.length > 50 && (
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          setSelectedKeys((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(row.importKey)) next.delete(row.importKey);
+                            else next.add(row.importKey);
+                            return next;
+                          });
+                        }}
+                      />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div
+                          style={{
+                            fontWeight: 500,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {row.operation}
+                        </div>
+                        <div className="text-secondary" style={{ fontSize: 11.5 }}>
+                          {row.date} · {row.mappedCategoryLabel}
+                        </div>
+                        {match?.kind === 'exact' && (
+                          <div style={{ fontSize: 11, color: '#b45309', marginTop: 2 }}>
+                            Match esatto in <strong>{match.share.sourceGroupName}</strong> ({match.share.expenseDate}): salta per evitare doppioni
+                          </div>
+                        )}
+                        {match?.kind === 'possible_advance' && (
+                          <div style={{ fontSize: 11, color: '#0369a1', marginTop: 2 }}>
+                            Possibile anticipo (in <strong>{match.share.sourceGroupName}</strong> hai messo {formatMoney(match.share.totalAmount, match.share.currency)} il {match.share.expenseDate})
+                          </div>
+                        )}
+                      </div>
+                      <div
+                        style={{
+                          fontWeight: 600,
+                          whiteSpace: 'nowrap',
+                          color: row.amount > 0 ? '#15803d' : undefined,
+                        }}
+                      >
+                        {row.amount > 0 ? '+' : ''}
+                        {formatMoney(row.amount, row.currency || baseCurrency)}
+                      </div>
+                    </label>
+                  );
+                })}
+                {candidateRows.length > 80 && (
                   <div className="text-secondary" style={{ padding: '8px 12px', fontSize: 12 }}>
-                    … e altri {validNewRows.length - 50} movimenti
+                    … e altri {candidateRows.length - 80} movimenti
                   </div>
                 )}
               </div>

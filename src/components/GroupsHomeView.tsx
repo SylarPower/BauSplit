@@ -13,7 +13,12 @@ import type { DeviceGroup } from '../lib/deviceGroups';
 import { AcceptInviteForm } from './AcceptInviteForm';
 import { extractInviteToken, translateErrorIT } from '../lib/supabase';
 import type { CreateGroupInput, GroupOverview, QuickEventInput, InviteChoice, InvitePreview } from '../types';
-import { isPersonalGroup } from '../lib/personalGroup';
+import {
+  currentMonthPrefix,
+  formatMonthHeadingIT,
+  isPersonalGroup,
+  readPersonalMonthSnapshot,
+} from '../lib/personalGroup';
 import { Avatar } from './Icon';
 import { Modal } from './Modal';
 import { QuickEventForm } from './QuickEventForm';
@@ -365,12 +370,23 @@ export function GroupsHomeView({
                         <div className="group-card-right">
                           <div>
                             {isPersonalGroup(group, members) ? (
-                              <>
-                                <div className="balance-pill-text text-secondary">
-                                  Bilancio personale
-                                </div>
-                                <div className="balance-pill-sub">Spese e quote</div>
-                              </>
+                              (() => {
+                                const month = currentMonthPrefix();
+                                const snap = readPersonalMonthSnapshot(group.id);
+                                const hasSnap = snap && snap.month === month;
+                                return (
+                                  <>
+                                    <div className="balance-pill-text tabular">
+                                      {hasSnap
+                                        ? formatMoney(snap.totalSpent, group.baseCurrency)
+                                        : 'Bilancio personale'}
+                                    </div>
+                                    <div className="balance-pill-sub">
+                                      {formatMonthHeadingIT(month)}
+                                    </div>
+                                  </>
+                                );
+                              })()
                             ) : (
                               <>
                                 <div

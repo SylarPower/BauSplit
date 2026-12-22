@@ -58,8 +58,12 @@ import { FideuramImportModal } from './FideuramImportModal';
 import { GroupSettingsModal } from './GroupSettingsModal';
 import {
   computePersonalSummary,
+  currentMonthPrefix,
+  filterEntriesByMonth,
+  formatMonthHeadingIT,
   isPersonalGroup,
   loadPersonalSharesFromOtherGroups,
+  savePersonalMonthSnapshot,
   type PersonalShareItem,
 } from '../lib/personalGroup';
 import { HistoryTab } from './HistoryTab';
@@ -259,10 +263,37 @@ export function GroupView({
     [members, personalInsightsExpenses, settlements, group.baseCurrency]
   );
 
-  const personalSummary = useMemo(
-    () => computePersonalSummary(personalInsightsExpenses),
-    [personalInsightsExpenses]
+  const thisMonth = useMemo(() => currentMonthPrefix(), []);
+
+  const personalMonthEntries = useMemo(
+    () => filterEntriesByMonth(personalInsightsExpenses, thisMonth),
+    [personalInsightsExpenses, thisMonth]
   );
+
+  const personalSummary = useMemo(
+    () => computePersonalSummary(personalMonthEntries),
+    [personalMonthEntries]
+  );
+
+  useEffect(() => {
+    if (!isPersonal || sharesLoading) return;
+    savePersonalMonthSnapshot(group.id, {
+      month: thisMonth,
+      totalSpent: personalSummary.totalSpent,
+      totalCount: personalSummary.totalCount,
+    });
+  }, [isPersonal, sharesLoading, group.id, thisMonth, personalSummary.totalSpent, personalSummary.totalCount]);
+
+  const groupedPersonalShares = useMemo(() => {
+    const groups = new Map<string, PersonalShareItem[]>();
+    for (const item of personalShares) {
+      const mKey = item.expenseDate.slice(0, 7);
+      const list = groups.get(mKey);
+      if (list) list.push(item);
+      else groups.set(mKey, [item]);
+    }
+    return [...groups.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  }, [personalShares]);
 
   const transfers = useMemo(
     () => (isEvent ? simplifyEventDebts : simplifyDebts)(balances, group.baseCurrency),
@@ -796,17 +827,14 @@ export function GroupView({
               >
                 <div className="summary-balance-main">
                   <div className="summary-balance-label">
-                    Totale speso personale
+                    Totale speso · {formatMonthHeadingIT(thisMonth)}
                   </div>
                   <div className="summary-balance-value tabular">
                     {formatMoney(personalSummary.totalSpent, group.baseCurrency)}
                   </div>
                   <div className="summary-balance-sub tabular">
                     {personalSummary.totalCount}{' '}
-                    {personalSummary.totalCount === 1 ? 'voce' : 'voci'}
-                    {personalShares.length > 0
-                      ? ` (${expenses.length} personali + ${personalShares.length} da altri gruppi)`
-                      : ''}
+                    {personalSummary.totalCount === 1 ? 'voce' : 'voci'} questo mese
                     {personalSummary.totalIncome > 0
                       ? ` · Entrate ${formatMoney(personalSummary.totalIncome, group.baseCurrency)} · Netto ${formatMoney(personalSummary.net, group.baseCurrency, { signed: true })}`
                       : ''}
@@ -929,42 +957,58 @@ export function GroupView({
                 Nessuna quota trovata negli altri gruppi condivisi.
               </p>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {personalShares.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="card-subtle"
-                    onClick={() => onNavigateGroup(item.sourceGroupId)}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 12,
-                      textAlign: 'left',
-                      cursor: 'pointer',
-                      border: '1px solid var(--border)',
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 550, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {item.description}
-                      </div>
-                      <div className="text-secondary" style={{ fontSize: 12 }}>
-                        {item.expenseDate} · {item.sourceGroupName} · {item.categoryLabel}
-                      </div>
+              <div className="section-stack" style={{ gap: 8 }}>
+                {groupedPersonalShares.map(([monthKey, items]) => (
+                  <div key={monthKey}>
+                    <div className="month-heading" style={{ marginTop: 4 }}>
+                      <span>{formatMonthHeadingIT(monthKey)}</span>
+                      <span className="tabular" style={{ fontSize: 12 }}>
+                        {formatMoney(
+                          items.reduce((acc, it) => acc + it.myBaseAmount, 0),
+                          group.baseCurrency
+                        )}
+                      </span>
                     </div>
-                    <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      <div style={{ fontWeight: 650, fontSize: 14 }}>
-                        {formatMoney(item.myAmount, item.currency)}
-                      </div>
-                      {item.totalAmount !== item.myAmount && (
-                        <div className="text-secondary" style={{ fontSize: 11.5 }}>
-                          su {formatMoney(item.totalAmount, item.currency)}
-                        </div>
-                      )}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {items.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="card-subtle"
+                          onClick={() => onNavigateGroup(item.sourceGroupId)}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 12,
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                            border: '1px solid var(--border)',
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 550, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {item.description}
+                            </div>
+                            <div className="text-secondary" style={{ fontSize: 12 }}>
+                              {item.expenseDate} · {item.sourceGroupName} · {item.categoryLabel}
+                              {item.paidByMe ? ' · Pagato da te' : ''}
+                            </div>
+                          </div>
+                          <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                            <div style={{ fontWeight: 650, fontSize: 14 }}>
+                              {formatMoney(item.myAmount, item.currency)}
+                            </div>
+                            {item.totalAmount !== item.myAmount && (
+                              <div className="text-secondary" style={{ fontSize: 11.5 }}>
+                                su {formatMoney(item.totalAmount, item.currency)}
+                              </div>
+                            )}
+                          </div>
+                        </button>
+                      ))}
                     </div>
-                  </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -1110,6 +1154,7 @@ export function GroupView({
           onClose={() => setFideuramOpen(false)}
           groupId={group.id}
           existingExpenses={expenses}
+          personalShares={personalShares}
           currentUserId={currentUserId}
           baseCurrency={group.baseCurrency}
           onImportExpense={async (input) => {

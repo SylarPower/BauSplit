@@ -46,6 +46,7 @@ export interface PersonalShareItem {
   myAmount: number;
   myBaseAmount: number;
   totalAmount: number;
+  paidByMe: boolean;
   paidByName: string;
   note: string;
 }
@@ -94,6 +95,7 @@ export async function loadPersonalSharesFromOtherGroups(
             myAmount: mySplit.amount,
             myBaseAmount: mySplit.baseAmount,
             totalAmount: exp.amount,
+            paidByMe: exp.paidBy === mySeat.userId,
             paidByName: memberNames.get(exp.paidBy) ?? '—',
             note: exp.note,
           });
@@ -161,4 +163,96 @@ export function computePersonalSummary(
     transferCount,
     totalCount: spentCount + incomeCount + transferCount,
   };
+}
+
+export function currentMonthPrefix(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+export function filterEntriesByMonth<T extends { expenseDate: string }>(
+  entries: T[],
+  monthPrefix: string
+): T[] {
+  return entries.filter((e) => e.expenseDate.startsWith(monthPrefix));
+}
+
+export function formatMonthHeadingIT(monthPrefix: string): string {
+  const [y, m] = monthPrefix.split('-').map(Number);
+  if (!y || !m) return monthPrefix;
+  const date = new Date(y, m - 1, 1);
+  const label = date.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+export function daysDiff(dateA: string, dateB: string): number {
+  const a = Date.parse(dateA);
+  const b = Date.parse(dateB);
+  if (Number.isNaN(a) || Number.isNaN(b)) return Infinity;
+  return Math.abs(Math.round((a - b) / 86_400_000));
+}
+
+export interface SharedMatchResult {
+  kind: 'exact' | 'possible_advance';
+  share: PersonalShareItem;
+}
+
+/**
+ * Confronta una riga Fideuram (uscita) con le spese pagate dall'utente nei gruppi condivisi entro ±3 giorni.
+ * - exact: stesso importo esatto (tolleranza 0.01) → segnala e salta di default.
+ * - possible_advance: importo Fideuram maggiore dell'importo nel gruppo → segnala come possibile anticipo.
+ */
+export function matchFideuramRowWithShares(
+  rowDate: string,
+  rowAmount: number,
+  shares: PersonalShareItem[],
+  windowDays = 3
+): SharedMatchResult | null {
+  if (rowAmount >= 0) return null; // solo uscite
+  const absRow = Math.abs(rowAmount);
+
+  const nearby = shares.filter(
+    (s) => s.paidByMe && daysDiff(s.expenseDate, rowDate) <= windowDays
+  );
+  if (!nearby.length) return null;
+
+  const exact = nearby.find((s) => Math.abs(s.totalAmount - absRow) < 0.01);
+  if (exact) return { kind: 'exact', share: exact };
+
+  const advance = nearby.find((s) => absRow > s.totalAmount + 0.01);
+  if (advance) return { kind: 'possible_advance', share: advance };
+
+  return null;
+}
+
+const PERSONAL_MONTH_SNAPSHOT_PREFIX = 'bausplit_personal_month_snapshot_';
+
+export interface PersonalMonthSnapshot {
+  month: string;
+  totalSpent: number;
+  totalCount: number;
+}
+
+export function savePersonalMonthSnapshot(groupId: string, snapshot: PersonalMonthSnapshot): void {
+  try {
+    localStorage.setItem(PERSONAL_MONTH_SNAPSHOT_PREFIX + groupId, JSON.stringify(snapshot));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function readPersonalMonthSnapshot(groupId: string): PersonalMonthSnapshot | null {
+  try {
+    const raw = localStorage.getItem(PERSONAL_MONTH_SNAPSHOT_PREFIX + groupId);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PersonalMonthSnapshot;
+    if (!parsed || typeof parsed.month !== 'string' || typeof parsed.totalSpent !== 'number') {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
 }
