@@ -74,6 +74,7 @@ interface ExpensesTabProps {
   onDeleteExpense: (exp: Expense) => Promise<void>;
   onEditSettlement: (st: Settlement) => void;
   onDeleteSettlement: (st: Settlement) => Promise<void>;
+  onOpenSourceGroup?: (groupId: string) => void;
   onToast: (msg: string, isError?: boolean) => void;
 }
 
@@ -98,6 +99,7 @@ export function ExpensesTab({
   onDeleteExpense,
   onEditSettlement,
   onDeleteSettlement,
+  onOpenSourceGroup,
   onToast,
 }: ExpensesTabProps) {
   const [showFilters, setShowFilters] = useState(false);
@@ -784,7 +786,26 @@ export function ExpensesTab({
         wide
         footerBetween
         footer={
-          selectedExpense && canEdit ? (
+          selectedExpense && selectedExpense.id.startsWith('share:') ? (
+            <>
+              <span className="text-secondary" style={{ fontSize: 12.5 }}>
+                Quota in sola lettura da un altro gruppo
+              </span>
+              {onOpenSourceGroup && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    const sourceGroupId = selectedExpense.id.split(':')[1];
+                    setSelectedExpenseId(null);
+                    if (sourceGroupId) onOpenSourceGroup(sourceGroupId);
+                  }}
+                >
+                  Apri gruppo
+                </button>
+              )}
+            </>
+          ) : selectedExpense && canEdit ? (
             <>
               <button
                 type="button"

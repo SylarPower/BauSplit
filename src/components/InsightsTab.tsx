@@ -1,5 +1,6 @@
 import { ArrowLeftRight, BarChart3 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { computePersonalSummary } from '../lib/personalGroup';
 import {
   computeComparisonDelta,
   computeGroupInsights,
@@ -31,6 +32,7 @@ interface InsightsTabProps {
   settlements: Settlement[];
   members: GroupMember[];
   categories: CategoryOption[];
+  isPersonal?: boolean;
   onFilterByCategory: (categoryKey: string, preset: DateRangePreset, from: string, to: string) => void;
 }
 
@@ -143,9 +145,10 @@ export function InsightsTab({
   settlements,
   members,
   categories,
+  isPersonal = false,
   onFilterByCategory,
 }: InsightsTabProps) {
-  const [preset, setPreset] = useState<DateRangePreset>('all');
+  const [preset, setPreset] = useState<DateRangePreset>(isPersonal ? 'this_month' : 'all');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
 
@@ -531,8 +534,8 @@ export function InsightsTab({
             </div>
           </section>
 
-          {/* Chi ha anticipato il denaro vs Quota effettiva di ciascuno */}
-          {insights.expenseCount > 0 && (
+          {/* Chi ha anticipato il denaro vs Quota effettiva di ciascuno (solo gruppi condivisi) */}
+          {!isPersonal && insights.expenseCount > 0 && (
             <div className="insights-two-col">
               <section className="card card-pad">
                 <div style={{ marginBottom: 14 }}>
@@ -620,6 +623,67 @@ export function InsightsTab({
             </div>
           )}
 
+          {/* Flusso personale stile BauBilancio (solo gruppo personale) */}
+          {isPersonal && (() => {
+            const scoped = expenses.filter((e) => {
+              if (rawRange.from && e.expenseDate < rawRange.from) return false;
+              if (rawRange.to && e.expenseDate > rawRange.to) return false;
+              return true;
+            });
+            const summary = computePersonalSummary(scoped);
+            const savingsRate =
+              summary.totalIncome > 0
+                ? Math.round((summary.net / summary.totalIncome) * 100)
+                : null;
+            return (
+              <section className="card card-pad">
+                <div style={{ marginBottom: 12 }}>
+                  <h2 className="section-title">Flusso di cassa personale</h2>
+                  <p className="field-hint">
+                    Entrate, uscite e risparmio netto (esclusi giroconti e trasferimenti).
+                  </p>
+                </div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                    gap: 12,
+                  }}
+                >
+                  <div className="card-subtle">
+                    <div className="text-secondary" style={{ fontSize: 12 }}>Entrate</div>
+                    <div className="tabular text-positive" style={{ fontSize: 18, fontWeight: 700 }}>
+                      {formatMoney(summary.totalIncome, baseCurrency)}
+                    </div>
+                  </div>
+                  <div className="card-subtle">
+                    <div className="text-secondary" style={{ fontSize: 12 }}>Uscite</div>
+                    <div className="tabular" style={{ fontSize: 18, fontWeight: 700 }}>
+                      {formatMoney(summary.totalSpent, baseCurrency)}
+                    </div>
+                  </div>
+                  <div className="card-subtle">
+                    <div className="text-secondary" style={{ fontSize: 12 }}>Risparmio netto</div>
+                    <div
+                      className={`tabular ${summary.net >= 0 ? 'text-positive' : 'text-negative'}`}
+                      style={{ fontSize: 18, fontWeight: 700 }}
+                    >
+                      {formatMoney(summary.net, baseCurrency, { signed: true })}
+                    </div>
+                  </div>
+                  {savingsRate !== null && (
+                    <div className="card-subtle">
+                      <div className="text-secondary" style={{ fontSize: 12 }}>Tasso risparmio</div>
+                      <div className="tabular" style={{ fontSize: 18, fontWeight: 700 }}>
+                        {savingsRate}%
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+            );
+          })()}
+
           {/* Andamento mensile quando il periodo copre più di un mese */}
           {insights.expenseCount > 0 && insights.byMonth.length > 1 && (
             <section className="card card-pad">
@@ -627,27 +691,108 @@ export function InsightsTab({
                 <h2 className="section-title">Andamento mensile</h2>
                 <p className="field-hint">Totale spese per mese in {baseCurrency}.</p>
               </div>
-              <div className="month-bars">
-                {insights.byMonth.map((m) => {
-                  const heightPct = Math.max(5, Math.round((m.total / maxMonthTotal) * 100));
+              {isPersonal ? (
+                (() => {
+                  const data = insights.byMonth;
+                  const width = 560;
+                  const height = 190;
+                  const padX = 36;
+                  const padTop = 28;
+                  const padBottom = 34;
+                  const maxVal = Math.max(1, ...data.map((d) => d.total));
+                  const stepX = data.length > 1 ? (width - padX * 2) / (data.length - 1) : 0;
+                  const points = data.map((d, i) => {
+                    const x = padX + i * stepX;
+                    const y = padTop + (1 - d.total / maxVal) * (height - padTop - padBottom);
+                    return { ...d, x, y };
+                  });
+                  const pathD = points
+                    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+                    .join(' ');
                   return (
-                    <div
-                      key={m.monthKey}
-                      className="month-bar-col tabular"
-                      title={`${m.label}: ${formatMoney(m.total, baseCurrency)} (${m.count} spese)`}
-                    >
-                      <span className="month-bar-amount">
-                        {formatMoney(m.total, baseCurrency)}
-                      </span>
-                      <div
-                        className="month-bar-fill"
-                        style={{ height: `${heightPct}%` }}
-                      />
-                      <span className="month-bar-label">{m.label}</span>
+                    <div style={{ width: '100%', overflowX: 'auto' }}>
+                      <svg
+                        viewBox={`0 0 ${width} ${height}`}
+                        style={{ width: '100%', height: 'auto', minWidth: 320, display: 'block' }}
+                        role="img"
+                        aria-label="Grafico a linee dell'andamento mensile"
+                      >
+                        <line
+                          x1={padX}
+                          y1={height - padBottom}
+                          x2={width - padX}
+                          y2={height - padBottom}
+                          stroke="var(--border)"
+                          strokeWidth="1"
+                        />
+                        <path
+                          d={pathD}
+                          fill="none"
+                          stroke="var(--accent, #0F766E)"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        {points.map((p) => (
+                          <g key={p.monthKey}>
+                            <circle
+                              cx={p.x}
+                              cy={p.y}
+                              r="5"
+                              fill="var(--bg-card, #ffffff)"
+                              stroke="var(--accent, #0F766E)"
+                              strokeWidth="2.5"
+                            >
+                              <title>{`${p.label}: ${formatMoney(p.total, baseCurrency)} (${p.count} voci)`}</title>
+                            </circle>
+                            <text
+                              x={p.x}
+                              y={p.y - 10}
+                              textAnchor="middle"
+                              fontSize="10.5"
+                              fill="var(--text-primary, #1f2937)"
+                              style={{ fontWeight: 600 }}
+                            >
+                              {formatMoney(p.total, baseCurrency)}
+                            </text>
+                            <text
+                              x={p.x}
+                              y={height - 12}
+                              textAnchor="middle"
+                              fontSize="11"
+                              fill="var(--text-secondary, #6b7280)"
+                            >
+                              {p.label}
+                            </text>
+                          </g>
+                        ))}
+                      </svg>
                     </div>
                   );
-                })}
-              </div>
+                })()
+              ) : (
+                <div className="month-bars">
+                  {insights.byMonth.map((m) => {
+                    const heightPct = Math.max(5, Math.round((m.total / maxMonthTotal) * 100));
+                    return (
+                      <div
+                        key={m.monthKey}
+                        className="month-bar-col tabular"
+                        title={`${m.label}: ${formatMoney(m.total, baseCurrency)} (${m.count} spese)`}
+                      >
+                        <span className="month-bar-amount">
+                          {formatMoney(m.total, baseCurrency)}
+                        </span>
+                        <div
+                          className="month-bar-fill"
+                          style={{ height: `${heightPct}%` }}
+                        />
+                        <span className="month-bar-label">{m.label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           )}
         </>
