@@ -284,17 +284,6 @@ export function GroupView({
     });
   }, [isPersonal, sharesLoading, group.id, thisMonth, personalSummary.totalSpent, personalSummary.totalCount]);
 
-  const groupedPersonalShares = useMemo(() => {
-    const groups = new Map<string, PersonalShareItem[]>();
-    for (const item of personalShares) {
-      const mKey = item.expenseDate.slice(0, 7);
-      const list = groups.get(mKey);
-      if (list) list.push(item);
-      else groups.set(mKey, [item]);
-    }
-    return [...groups.entries()].sort((a, b) => b[0].localeCompare(a[0]));
-  }, [personalShares]);
-
   const transfers = useMemo(
     () => (isEvent ? simplifyEventDebts : simplifyDebts)(balances, group.baseCurrency),
     [balances, group.baseCurrency, isEvent]
@@ -909,7 +898,7 @@ export function GroupView({
             currentUserId={currentUserId}
             members={members}
             categories={categories}
-            expenses={expenses}
+            expenses={personalInsightsExpenses}
             settlements={settlements}
             activityLogs={activityLogs}
             filters={filters}
@@ -926,93 +915,9 @@ export function GroupView({
               setSettlementModalOpen(true);
             }}
             onDeleteSettlement={handleDeleteSettlement}
+            onOpenSourceGroup={onNavigateGroup}
             onToast={onToast}
           />
-        )}
-
-        {tab === 'expenses' && isPersonal && (
-          <section className="card" style={{ marginTop: 16 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 650 }}>
-                  Le tue quote dagli altri gruppi
-                </h3>
-                <p className="text-secondary" style={{ margin: '2px 0 0', fontSize: 12.5 }}>
-                  Vista automatica in sola lettura: solo gli importi che ti riguardano.
-                </p>
-              </div>
-              {personalShares.length > 0 && (
-                <span className="badge" style={{ fontSize: 12 }}>
-                  {personalShares.length}
-                </span>
-              )}
-            </div>
-
-            {sharesLoading ? (
-              <p className="text-secondary" style={{ fontSize: 13, margin: 0 }}>
-                Caricamento quote dagli altri gruppi…
-              </p>
-            ) : personalShares.length === 0 ? (
-              <p className="text-secondary" style={{ fontSize: 13, margin: 0 }}>
-                Nessuna quota trovata negli altri gruppi condivisi.
-              </p>
-            ) : (
-              <div className="section-stack" style={{ gap: 8 }}>
-                {groupedPersonalShares.map(([monthKey, items]) => (
-                  <div key={monthKey}>
-                    <div className="month-heading" style={{ marginTop: 4 }}>
-                      <span>{formatMonthHeadingIT(monthKey)}</span>
-                      <span className="tabular" style={{ fontSize: 12 }}>
-                        {formatMoney(
-                          items.reduce((acc, it) => acc + it.myBaseAmount, 0),
-                          group.baseCurrency
-                        )}
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {items.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className="card-subtle"
-                          onClick={() => onNavigateGroup(item.sourceGroupId)}
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: 12,
-                            textAlign: 'left',
-                            cursor: 'pointer',
-                            border: '1px solid var(--border)',
-                          }}
-                        >
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontWeight: 550, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {item.description}
-                            </div>
-                            <div className="text-secondary" style={{ fontSize: 12 }}>
-                              {item.expenseDate} · {item.sourceGroupName} · {item.categoryLabel}
-                              {item.paidByMe ? ' · Pagato da te' : ''}
-                            </div>
-                          </div>
-                          <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                            <div style={{ fontWeight: 650, fontSize: 14 }}>
-                              {formatMoney(item.myAmount, item.currency)}
-                            </div>
-                            {item.totalAmount !== item.myAmount && (
-                              <div className="text-secondary" style={{ fontSize: 11.5 }}>
-                                su {formatMoney(item.totalAmount, item.currency)}
-                              </div>
-                            )}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
         )}
 
         {tab === 'balances' && !isPersonal && (
@@ -1047,6 +952,7 @@ export function GroupView({
             settlements={settlements}
             members={members}
             categories={categories}
+            isPersonal={isPersonal}
             onFilterByCategory={handleFilterFromInsights}
           />
         )}
